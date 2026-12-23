@@ -227,20 +227,21 @@ class Run:
             applied[fit.plain(company)].add(role)
         saved = [set(x) for x in self.p.get("ads", [])]
         for k, post in self.posts.items():
-            found = fit.jobs(post)
+            found = fit.jobs(post, lambda title, company: core.title_out(self.p, title, company))
             if not found and post["s"] == "add":
                 found = [self.nameless(post)]
             out += [fit.card(self.p, k, post, n, *x, today, days) for n, x in enumerate(found)]
         out = fit.merge(out)
         fine = [c for c in out if not c["out"]]
-        match = Match(self.p, fine or out)
+        wished = [("", t) for t in self.cfg["wanted_titles"] for _ in range(3)]            # the order looks at the three nearest titles
+        match = Match({**self.p, "applied": self.p["applied"] + wished}, fine or out)
         for c in out:
             c["match"], c["near"] = fit.points(match, c)
             c["missing"] = sorted(c["miss"], key=lambda s: (-self.p["df"][s], s))[:6]
             roles = applied.get(fit.plain(c["c"]), set()) if c["c"] else set()
             c["before"] = ", ".join(sorted(r for r in roles if r)[:3])
             c["applied"] = bool(roles) and any(len(c["pieces"] & ad) > 0.65 * min(len(c["pieces"]), len(ad)) for ad in saved if min(len(c["pieces"]), len(ad)) >= 5)
-        return out
+        return fit.together(out)
 
     def nameless(self, post):
         """A pasted post is never dropped, also when no job was found in it."""

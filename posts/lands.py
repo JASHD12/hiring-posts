@@ -28,6 +28,9 @@ WIDE = re.compile(r"(?i)\b(?:worldwide|world[\s-]wide|global(?:ly)?|anywhere(?! 
 WIDE_NOT_US = re.compile(r"(?i)\bnorth america\b")
 
 
+UNKNOWN = "remote, but not from where"
+
+
 def flat(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
@@ -35,6 +38,13 @@ def flat(s):
 def american(rule, names, where):
     """"Berlin, CT" and "Hamburg, NY" are in the US. "Canada, US" names two countries."""
     return rule.sub(lambda m: " , USA " if names.search(m.group("town")) and not core.LAND_NAME.search(m.group("town")) else m[0], where)
+
+
+def or_remote(where):
+    """"Athens, Greece / REMOTE": in the office or from an unknown place. "US; Canada; Remote" and "REMOTE (US)" name the countries to live in."""
+    bits = [x.strip(" .,") for x in re.split(r"(?i)[;|/]|\bor\b", where) if x.strip(" .,")]
+    country = re.compile(rf"(?i)(?:the )?(?:us|usa|u\.s\.(?:a\.?)?|uk|u\.k\.|united states(?: of america)?|america|{'|'.join(OTHER)})(?: only)?")
+    return len(bits) > 1 and any(REMOTE.fullmatch(x) for x in bits) and not any(country.fullmatch(x) for x in bits)
 
 
 def lands(where):
@@ -53,12 +63,14 @@ def lands(where):
     if any(rule.search(rest) for rule in OTHERS.values()):
         out.add("XX")
     note = ""
-    if remote or wide and not out:
+    if any(WIDE.fullmatch(x.strip()) for x in re.split(r"[;|/]", where)):          # "North America; EMEA": a whole region as one of the places
+        out.add("RE")
+    elif remote or wide and not out:
         if wide or out & {"DE", "IN"}:
             out.add("RE")
-        elif not out:
+        elif not out or or_remote(where):
             out.add("RE")
-            note = "remote, but not from where"
+            note = UNKNOWN
         else:
             note = "remote only inside " + (names(where) if out != {"US"} else "the US")
     return out, note

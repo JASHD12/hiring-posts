@@ -8,7 +8,7 @@ const SALT = "hiring-posts/page/v1", BLOCK = 2048;                // the same as
 const PLACES = {DE: "Germany", IN: "India", US: "US", RE: "Remote", XX: "Other countries"};
 const VERDICTS = {"good fit": "Good fit", gap: "Small gap", unsure: "Unsure", "long shot": "Long shot"};
 const SOURCES = {hn: "Hacker News", hj: "hasjob.co", py: "python.org", add: "Added by you"};
-const FLAGS = {visa: ["Visa offered", j => j.visa === "offered"], form: ["Google Form", j => j.form || j.is_form], long: ["Show long shots", null]};
+const FLAGS = {visa: ["Visa offered", j => j.visa === "offered"], form: ["Google Form", j => j.form || j.is_form], long: ["Show low matches", null]};
 const SORTS = {best: "Best first", date: "Newest first"};
 const STEP = 40, BEST = 60, HOUR = 3600000, LATE = 4 * HOUR, WAIT = 7 * 60000;
 let key = null, list = null, limit = STEP, timer = 0, since = "", only = null, busy = false;
@@ -138,12 +138,12 @@ function copier(name, text) {
 }
 
 // ---- jobs ----
-const isLong = j => j.verdict === "long shot", isWarning = j => j.trust === "warning";
+const isLong = j => j.verdict === "long shot", isWeak = j => j.weak ?? isLong(j), isWarning = j => j.trust === "warning";
 const isNew = j => j.first > since;
-const best = j => !isLong(j) && !isWarning(j) && (j.ai?.fit === "strong" || (j.score >= BEST && j.ai?.fit !== "weak"));
+const best = j => !isWeak(j) && !j.abroad && !isWarning(j) && (j.ai?.fit === "strong" || (j.score >= BEST && j.ai?.fit !== "weak"));
 const standing = j => marks[j.key] ?? (j.applied ? "applied" : "open");      // the kit knows applications too
 const posted = j => (j.date || j.first).slice(0, 10);
-const allowed = j => !isLong(j) || picked.flags.has("long") || j.source === "add";
+const allowed = j => !isWeak(j) || picked.flags.has("long") || j.source === "add";
 const VIEWS = {
   open: ["To do", j => standing(j) === "open"], fresh: ["New", j => standing(j) === "open" && isNew(j)],
   applied: ["Applied", j => standing(j) === "applied"], hidden: ["Hidden", j => standing(j) === "hidden"],
@@ -185,6 +185,7 @@ function card(job) {
   if (job.gaps.length) li.append(labelled(isLong(job) ? "Why it does not fit" : "Gaps", job.gaps.join(", "), "gaps"));
   if (job.skills.length) li.append(labelled(`Your skills, ${job.known[0]} of ${job.known[1]} in the text`, job.skills.join(", ")));
   if (job.missing.length) li.append(labelled("Not in your kit", job.missing.join(", ")));
+  if (job.also?.length) li.append(labelled("Also in this post", job.also.join(", ")));
   if (job.like) li.append(labelled("Close to your application", job.like));
   if (job.notes.length) li.append(labelled("Good to know", job.notes.join(", ")));
   const main = el("div", "", "actions"), small = el("div", "", "links"), others = job.more.filter(([, url]) => safe(url));
@@ -222,7 +223,7 @@ function draw() {
   const again = () => { limit = STEP; keepPicked(); draw(); }, flip = (set, v) => { if (!set.delete(v)) set.add(v); again(); };
   const base = list.jobs.filter(allowed);
   group("where", PLACES, v => picked.where.has(v), v => flip(picked.where, v));
-  group("flags", Object.fromEntries(Object.entries(FLAGS).map(([v, [name]]) => [v, v === "long" ? `${name} (${list.jobs.filter(j => isLong(j) && j.source !== "add").length})` : name])), v => picked.flags.has(v), v => flip(picked.flags, v));
+  group("flags", Object.fromEntries(Object.entries(FLAGS).map(([v, [name]]) => [v, v === "long" ? `${name} (${list.jobs.filter(j => isWeak(j) && j.source !== "add").length})` : name])), v => picked.flags.has(v), v => flip(picked.flags, v));
   group("mark", Object.fromEntries(Object.entries(VIEWS).map(([v, [name, test]]) => [v, `${name} ${base.filter(test).length}`])), v => picked.mark === v, v => { picked.mark = v; again(); });
   group("sort", SORTS, v => picked.sort === v, v => { picked.sort = v; again(); });
   const words = $("search").value.toLowerCase().split(/\s+/).filter(Boolean), newest = picked.sort === "date";
@@ -236,7 +237,8 @@ function draw() {
   $("count").textContent = hits.length ? `${plural(hits.length, "job")}, ${newest ? "newest" : "best"} first` : list.jobs.length ? "No job matches these filters." : "No jobs yet. They appear here after the first search.";
   const rows = [], show = hits.slice(0, limit);
   if (newest || only) rows.push(...show.map(card));
-  else for (const [name, test] of [["Best matches", best], ["More jobs", j => !best(j) && !isLong(j) && !isWarning(j)], ["Long shots", j => isLong(j) && !isWarning(j)], ["Be careful", isWarning]]) {
+  else for (const [name, test] of [["Best matches", best], ["More jobs", j => !best(j) && !isWeak(j) && !j.abroad && !isWarning(j)],
+    ["Other countries, visa not stated", j => j.abroad && !isWeak(j) && !isWarning(j)], ["Low matches", j => isWeak(j) && !isWarning(j)], ["Be careful", isWarning]]) {
     const cards = show.filter(test).map(card), head = el("li", "", "group");
     head.append(el("h2", `${name}: ${hits.filter(test).length}`));
     if (cards.length) rows.push(head, ...cards);

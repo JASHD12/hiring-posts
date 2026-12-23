@@ -3,4 +3,6 @@ minutes: {hn: 60, hj: 360, py: 360}     # how often each source is read
 seconds: 420                            # after this time a run saves what it has, the rest comes in the next one
 keep_days: 30
 least_score: 30                         # raw skill score below which a job without the verdict "good fit" is not shown
+wanted_titles:                          # these count like titles the owner has applied to
+  [AI engineer, machine learning engineer, data scientist, ML engineer, applied AI engineer, generative AI engineer, LLM engineer, MLOps engineer, data engineer]
 ai: {model: claude-haiku-5-5, parallel: 5, calls_per_day: 300}

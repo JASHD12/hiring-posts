@@ -31,8 +31,11 @@ The repository is public, the content is not. The branch `state` holds encrypted
 1. Claude lists the jobs of a post. Company, place, pay, links and quote count only when they stand in the post. Without Claude, rules read the post.
 2. The program reads the questions of a Google Form and the company's ad on Greenhouse, Ashby or Lever. All three offer public addresses for that. It never fills in a form.
 3. Internships, part-time and contract work, closed forms, other kinds of jobs and posts older than 30 days are dropped. A post you added yourself always stays, and the card says why it does not fit.
-4. The rules of Job Radar compare skills, years and languages. Two rules are new: a job outside Germany and India that refuses visas, and a job only for graduates of other years, become long shots.
-5. The scam check warns when a post asks for money, Aadhaar, PAN, bank data or an OTP, when a link only looks like Google, and when the only contact is WhatsApp or Telegram.
+4. The rules of Job Radar compare skills, years and languages. Three rules are new. These become long shots: a job outside Germany and India that refuses visas, a remote job only for people who live in another country, and a job only for graduates of other years.
+5. In a post, only techniques count as skills. Words such as "marketing" or "payroll" mostly describe the company. In the company's own ad all skills count.
+6. The number compares a title with the jobs you applied to and with `wanted_titles` in `config.yaml`. Long shots and jobs below 30 points are hidden at first. Jobs in other countries that say nothing about a visa stand in their own group.
+7. Several roles of one post with the same text are one card, which names the other roles.
+8. The scam check warns when a post asks for money, Aadhaar, PAN, bank data or an OTP, when a link only looks like Google, and when the only contact is WhatsApp or Telegram.
 
 ## Files
 

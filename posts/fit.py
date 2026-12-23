@@ -7,7 +7,10 @@ from .links import alike, name
 
 FILL = "\n" + ". " * 80                                          # core.judge() gives up below 80 words
 OUT = {"student": "an internship or student job", "internship": "an internship", "part-time": "part-time work", "contract": "contract work", "title": "the title is not the kind of job you apply to",
-       "other technology": "the title names a technology your kit does not have", "spoken language": "the title asks for another language", "closed": "closed: no more applications", "old": "older than 30 days"}
+       "other technology": "the title names a technology your kit does not have", "spoken language": "the title asks for another language", "closed": "closed: no more applications", "old": "older than 30 days", "template": "an unfinished template"}
+TEMPLATE = re.compile(r"(?i)\[\s*(?:company|location|role|job title|eligible|salary|remote)\b[^\]\n]{0,40}\]")
+OFFICE = re.compile(r"(?i)\b(?:hybrid|on-?site|in[\s-]person|in[\s-]office)\b")
+FAR = "remote, but only for people who live in "
 
 
 class TooSlow(Exception):
@@ -36,9 +39,27 @@ def plain(company):
 
 
 def without(title, company):
-    """ "Data Engineer at Acme" -> "Data Engineer" """
-    c = re.escape(company)
+    """ "Data Engineer at Acme" -> "Data Engineer", also "Data Engineer at Acme, Pune" of "Acme Solutions" """
+    c, first = re.escape(company), re.escape((company.split() or [""])[0])
+    title = re.sub(rf"\s+(?:at|@)\s+{first}\b.{{0,40}}$", "", title) if len(first) > 3 else title
     return (re.sub(rf"(?i)^{c}\s*[|:–—-]\s*|\s*(?:,|\bat\b|@|[|:–—-])\s*{c}\W*$", "", title) if c else title).strip() or title
+
+
+def poster(title, company, text):
+    """hasjob names the person who posts, some titles name the company: "AI Engineer | Acme" of "Ravi" at acme.com -> AI Engineer, Acme"""
+    bits = [b.strip() for b in title.split("|") if b.strip()]
+    roles, others = [b for b in bits if extract.ROLE.search(b)], [b for b in bits if not extract.ROLE.search(b)]
+    if len(bits) < 2 or len(roles) != 1:
+        return title, company
+    hosts = " ".join(plain(u.split("/")[2]) for u in links.find(text) if u.count("/") > 1)
+    firm = next((b for b in others if len(plain(b)) > 3 and plain(b) in hosts), "")
+    return roles[0], firm if firm and plain(company) not in hosts else company
+
+
+def technical(p, skills):
+    """Posts tell much about the company: "marketing" or "payroll" there is its business, no skill it asks for. Only techniques count."""
+    known = {t.lower() for t in p["tech"]}
+    return {s for s in skills if s.lower() in known}
 
 
 def studies(p):
@@ -64,7 +85,7 @@ def live(forms):
     return [f for f in forms if f["state"] not in ("closed", "gone")]
 
 
-def jobs(post):
+def jobs(post, refused=lambda title, company: None):
     """The jobs of one stored post -> [(job, forms, ad, state)]. A company's own ad knows better than the post. state: "" | closed"""
     forms, ads = list(post.get("forms", {}).values()), post.get("ads", {})
     text = "\n".join([post["text"]] + [f"{f['title']}\n{f['text']}\n" + "\n".join(f["ask"]) for f in forms])
@@ -74,7 +95,9 @@ def jobs(post):
     shut, ended = extract.closed(post["text"]), bool(forms) and not live(forms)
     for j in found:
         firm = j["c"] or next((f["org"] for f in forms if f["org"] and plain(f["org"]) in plain(text)), "")
-        j = {**j, "c": firm, "t": without(j["t"], firm)}
+        title, firm = poster(j["t"], firm, post["text"])
+        title = extract.focus(without(title, firm), lambda t: refused(t, firm), post["text"])
+        j = {**j, "c": firm, "t": title}
         linked = [a for u, a in ads.items() if u in j["links"]]
         mine = [a for a in linked if a["state"] == "open"] or [a for a in good if name(a["title"]) == name(j["t"])] or [a for a in good if alike(a["title"], j["t"])] or (good if len(good) == len(found) == 1 else [])
         ad = next((a for a in mine if a["url"] not in used), None)
@@ -111,16 +134,24 @@ def card(p, key, post, n, job, forms, ad, state, today, days):
     title, abroad = job["t"], bool(found) and not found & {"DE", "IN", "RE"}
     v, points, why, has, miss = judge(p, title, own, lands.main(found), job["c"])
     why = [w for w in why if w != "too little text"]
+    if not ad:                                                   # an ad says what a company wants, a post also what it does
+        has, miss = technical(p, has), technical(p, miss)
+        if v in ("good fit", "gap") and sum(p["proof"][s] == 1 for s in has) < 4:
+            v, why = "unsure", ["names few of your techniques"] + why
     if job["years"] and job["years"] > p["years"] and not any("years" in w for w in why):
         why.append(f"{job['years']}+ years")
         v = "long shot" if job["years"] - p["years"] >= 2.5 else "gap" if v == "good fit" else v
+    if core.LEVELS.index(p["german"]) < core.LEVELS.index("b2") and extract.GERMAN.search(own) and not any("German" in w for w in why):
+        v, why = "long shot", ["German required"] + why
     ends = studies(p)
     if job["batch"] and ends and not ends & set(job["batch"]):
         v, why = "long shot", [f"only for graduates of {', '.join(map(str, job['batch']))}"] + why
-    if abroad and job["visa"] == "refused":
+    if abroad and note and job["visa"] != "offered" and not OFFICE.search(job["w"]):
+        v, why, note = "long shot", [FAR + note.removeprefix("remote only inside ")] + why, ""
+    if job["visa"] == "refused" and (abroad or note == lands.UNKNOWN and not found & {"DE", "IN"}):
         v, why = "long shot", ["no visa: only for people who may already work there"] + [w for w in why if w != "no visa sponsorship"]
     date = post["d"] or post["first"][:10]
-    gone = core.title_out(p, title, job["c"]) or (job["kind"] if job["kind"] in OUT else None) or state or ("old" if (today - datetime.date.fromisoformat(date)).days > days else None)
+    gone = core.title_out(p, title, job["c"]) or (job["kind"] if job["kind"] in OUT else None) or state or ("template" if TEMPLATE.search(post["text"][:300]) else None) or ("old" if (today - datetime.date.fromisoformat(date)).days > days else None)
     good = [note] if note else []
     good += ["visa not stated"] if abroad and job["visa"] == "not stated" else ["visa support offered"] if job["visa"] == "offered" and lands.main(found) != "IN" else []
     good += ["full-time is not stated"] if job["kind"] == "not stated" else []
@@ -150,6 +181,19 @@ def points(match, rec):
     """0 to 100. Job Radar's number does not know the verdict "long shot" and nothing about visas."""
     n, near = match.points({**rec, "v": "unsure" if rec["v"] == "long shot" else rec["v"]})
     return max(0, n - (20 if rec["v"] == "long shot" else 0) - (10 if rec["abroad"] else 0)), near
+
+
+def together(cards):
+    """Several roles of one post with the same text and the same link are one card: the program cannot tell them apart. A post added by hand keeps a card for each role."""
+    out, seen = [], {}
+    for c in sorted(cards, key=lambda c: (c["v"] == "long shot", -c["match"], c["id"])):
+        first = seen.setdefault((c["post"], c["u"]), c) if c["s"] != "add" and not c["ad"] and not c["out"] else c
+        if first is c:
+            c["also"] = []
+            out.append(c)
+        else:
+            first["also"].append(c["t"])
+    return out
 
 
 def same(a, b):

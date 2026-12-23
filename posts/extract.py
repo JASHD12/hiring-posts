@@ -94,6 +94,26 @@ def titles(head, body, pasted=False):
     return names[:MOST]
 
 
+HOURLY = re.compile(r"(?i)[$€£₹]\s?\d[\d.,]*\s?(?:[-–—]|to)?\s?(?:[$€£₹]\s?)?[\d.,]*\s?(?:/|per |an |a )\s?(?:hour|hr|h)\b")        # nobody pays a permanent job by the hour
+
+
+SHORT = re.compile(r"(?i)\b(?:\d+|two|three|four|six|nine|twelve)[\s-]?(?:month|week)s?\b[^.\n]{0,20}\b(?:contract|consultancy)\b|"
+                   r"\b(?:contract|consultancy)\b (?:of|for|over|lasting) (?:about |around |up to |approximately )?(?:\d+|two|three|four|six|nine|twelve)[\s-](?:month|week)s?\b|"
+                   r"\bproject[\s-]based contract\b|\bpaid (?:by the hour|hourly|per task)\b|\bcontribut\w+ to an ai training project\b")
+NEEDS_YEARS = re.compile(r"(?i)\b(?:engineers?|developers?|scientists?|candidates?)\s*\((\d{1,2})(?:\s*\+\s*(?:years?|yrs?|yoe)|\s*(?:yoe|years? (?:of )?experience))\b[^)]{0,30}\)")
+GERMAN = re.compile(r"(?i)\bgerman[\s-]language\b[^.\n]{0,25}\b(?:requirements?|required|mandatory|necessary)\b")
+
+
+def focus(title, refused, text=""):
+    """A title that lists many roles: only those that fit stay, by the names the post gives them ("Data Engineer: collect the data ...")."""
+    bits = [b.strip(" ,;:&.") for b in re.split(r"\s*[,;]\s*(?![^(]*\))|:\s", title)]
+    if len(bits) < 4:
+        return title
+    named = [b.strip() for b in re.findall(r"(?m)^[^\w\n]*([A-Z][^:.\n]{3,50}):\s+\S", text) if ROLE.search(b) and not refused(b)]
+    good = [b for b in bits if b and not refused(b)]
+    return line(", ".join((named if len(named) > 1 else good)[:3]), 120) if named or good else title
+
+
 def kind(head, text):
     """Full-time wins: "Full-time or contract" is fine."""
     said = " ".join(m[1] for m in TYPE.finditer(text))
@@ -103,7 +123,7 @@ def kind(head, text):
         for name, rule in (("internship", core.STUDENT), ("part-time", PART), ("contract", CONTRACT)):
             if rule.search(re.sub(r"(?i)smart contracts?", "", s)):
                 return name
-    return "full-time" if FULL.search(text) else "not stated"
+    return "full-time" if FULL.search(text) else "contract" if HOURLY.search(text) or SHORT.search(text) else "not stated"
 
 
 def visa(head, text):
@@ -138,7 +158,7 @@ def closed(text):
 
 def facts(head, text):
     """What the rules can read in any post, also for the sources that have fields."""
-    return {"kind": kind(head, text), "visa": visa(head, text), "batch": batch(text), "pay": pay(text), "until": first(UNTIL, text, 30), "years": None, "links": [], "quote": ""}
+    return {"kind": kind(head, text), "visa": visa(head, text), "batch": batch(text), "pay": pay(text), "until": first(UNTIL, text, 30), "years": min((int(y) for y in NEEDS_YEARS.findall(text)), default=None), "links": [], "quote": ""}
 
 
 def spots(text):

@@ -6,6 +6,7 @@ from . import feeds, fit, links
 
 NAME, BLOCK = "list.page", 65536                                 # filled up to whole blocks: the size of the public file does not tell the number of jobs
 FIT = {"strong": 0, None: 1, "possible": 1, "weak": 2}
+WEAK = 30                                                        # points of 100
 ALWAYS = ["AI engineer", "machine learning engineer", "data scientist", "software engineer"]
 
 
@@ -22,8 +23,13 @@ def key(vault, c):
     return vault.code("page " + group(c))[:16]
 
 
+def weak(c):
+    """Shown only on demand. A post added by hand is always shown."""
+    return c["v"] == "long shot" or c["match"] < WEAK
+
+
 def rank(c):
-    return c["trust"][0] == "warning", c["v"] == "long shot", FIT.get((c.get("ai") or {}).get("fit"), 1), -c["match"], c["id"]
+    return c["trust"][0] == "warning", weak(c), c["abroad"], FIT.get((c.get("ai") or {}).get("fit"), 1), -c["match"], c["id"]
 
 
 def wanted(c, least):
@@ -57,6 +63,6 @@ def entry(vault, name, c, applied):
             "date": c["d"], "first": c["first"], "verdict": c["v"], "score": c["match"], "skills": c["own"], "known": [len(c["has"]), len(c["has"]) + len(c["miss"])], "missing": c["missing"],
             "gaps": [line(x, 120) for x in c["why"]] + ([line(w, 100) for w, _ in ai["gaps"]] if ai else []), "notes": [line(x, 120) for x in c["good"]] + ([f"you applied to this company before: {line(applied, 100)}"] if applied else []),
             "visa": c["visa"], "pay": line(c["pay"], 60), "until": line(c["until"], 30), "quote": line(c["quote"], 200), "trust": result, "trust_why": [line(x, 160) for x in reasons], "applied": c["applied"],
-            "like": line(f"{role}, {firm}", 130) if like >= 0.5 else "", "ai": {"fit": ai["fit"], "summary": line(ai["summary"], 300)} if ai else None, "command": letter.command(c),
+            "like": line(f"{role}, {firm}", 130) if like >= 0.5 and firm else "", "also": [line(t, 80) for t in c["also"]][:7], "weak": weak(c), "abroad": c["abroad"], "ai": {"fit": ai["fit"], "summary": line(ai["summary"], 300)} if ai else None, "command": letter.command(c),
             "url": safe(c["u"]), "is_form": links.is_form(c["u"]), "form": bool(c["forms"]), "ask": [line(q, 400) for q in c["ask"]], "post": safe(c["from"]), "source": c["s"],
             "more": [[feeds.NAMES[s], safe(u)] for s, u in c["more"] if safe(u)][:6]}

@@ -21,7 +21,7 @@ def card(i, **more):
             "d": ago(24 * (i % 9))[:10] if i != 5 else "", "first": stamp() if i < 8 else ago(60), "u": "javascript:alert(1)" if i == 4 else made.FORM if i % 6 == 0 else f"https://example.com/{i}", "from": f"https://example.com/post/{i}", "v": verdict,
             "match": 95 - i, "score": 60, "why": {"gap": ["5+ years"], "long shot": ["no visa: only for people who may already work there"]}.get(verdict, []), "good": ["visa not stated"] if abroad else [], "own": ["Python", "Kafka"], "has": ["Python", "Kafka"], "miss": ["Scala"],
             "missing": ["Scala"], "visa": "offered" if i % 10 == 2 else "not stated", "pay": "20-30 LPA" if i % 5 == 0 else "", "until": "15 January" if i == 0 else "", "quote": "", "trust": ["warning", ["asks for money: registration fee"]] if i == 8 else ["confirmed", ["the form belongs to Acorn Example"]] if i % 6 == 0 else ["open", []],
-            "applied": i == 9, "near": (0.8, "Data Engineer", "Oak Example"), "forms": [made.FORM] if i % 6 == 0 else [], "ask": ["Name *", "Years with Python *"] if i % 6 == 0 else [], "more": [["py", "https://www.python.org/jobs/1/"]] if i == 3 else [], "out": None,
+            "abroad": abroad and i % 10 != 2, "also": ["Data Engineer"] if i == 0 else [], "applied": i == 9, "near": (0.8, "Data Engineer", "Oak Example"), "forms": [made.FORM] if i % 6 == 0 else [], "ask": ["Name *", "Years with Python *"] if i % 6 == 0 else [], "more": [["py", "https://www.python.org/jobs/1/"]] if i == 3 else [], "out": None,
             "ai": {"fit": "strong", "summary": "Made-up sentence: strong overlap.", "gaps": [("Scala", "x")]} if i % 7 == 0 else None, **more}
 
 

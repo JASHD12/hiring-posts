@@ -7,6 +7,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 import made_up_posts as made
 from made_up_kit import make
 from posts import extract, feeds, fit, lands, links, page, trust
+import yaml
 from radar import core, sources
 
 TODAY = datetime.date(2026, 12, 23)
@@ -265,11 +266,72 @@ def test_confirmed():
 
 # ---- order ----
 def test_order():
-    c = lambda i, v="good fit", n=50, ai=None, t="open": {"id": i, "v": v, "match": n, "trust": [t, []], "ai": {"fit": ai} if ai else None, "c": i, "t": i, "post": "hn/1", "posts": ["hn/1"], "out": None, "score": 50}
+    c = lambda i, v="good fit", n=50, ai=None, t="open": {"id": i, "v": v, "match": n, "trust": [t, []], "ai": {"fit": ai} if ai else None, "c": i, "t": i, "post": "hn/1", "posts": ["hn/1"], "out": None, "score": 50, "abroad": False}
     rows = [c("warn", n=99, t="warning"), c("long", "long shot", 90), c("weak", n=95, ai="weak"), c("plain", n=80), c("strong", n=40, ai="strong")]
     assert [x["id"] for x in page.shown(rows, 30)] == ["strong", "plain", "weak", "long", "warn"]
+    far, few = {**c("far", n=99), "abroad": True}, c("few", n=page.WEAK - 1, ai="strong")
+    assert [x["id"] for x in page.shown([few, far, c("plain", n=50)], 30)] == ["plain", "far", "few"] and page.weak(few) and not page.weak(far)
     low = {**c("low", "gap"), "score": 10}
     assert page.shown([low], 30) == [] and page.shown([{**low, "out": "title", "posts": ["add/1"]}], 30)       # a post added by hand always stays
+
+
+def test_only_techniques_count(p):
+    """The business of a company is no skill it asks for. A list in capital letters must work too."""
+    assert fit.technical({"tech": {"AWS", "kafka"}}, {"aws", "Kafka", "marketing", "payroll"}) == {"aws", "Kafka"}
+    c = one(p, f"Acorn Example | Backend Engineer | Pune | Full-time\n{made.LONG}")
+    assert c["v"] == "good fit" and {"Python", "Kafka"} <= set(c["has"]) <= set(p["tech"])
+    few = one(p, "Acorn Example | Backend Engineer | Pune | Full-time\nWe use Python and React. " + "Good people wanted for good work. " * 20)
+    assert few["v"] == "unsure"
+
+
+@pytest.mark.parametrize("words, kind", [
+    ("This is a 6-month consultancy, fully remote.", "contract"), ("A project-based contract of about two months.", "contract"), ("The work is paid by the hour.", "contract"), ("Pay: $40-60/hour", "contract"),
+    ("You run 3-month engagements with our clients.", "not stated"), ("Full-time. You lead a six month contract with a client.", "full-time"), ("Salary $120k-$150k per year", "not stated")])
+def test_short_contracts(words, kind):
+    assert extract.kind("Backend Engineer", words) == kind
+
+
+@pytest.mark.parametrize("words, verdict", [
+    ("We are looking for senior engineers (12+ years) who like agents.", "long shot"), ("Please note the German language and residency requirements.", "long shot"),
+    ("Our 40 engineers (8 teams) like agents.", "good fit"), ("German language classes are free.", "good fit")])
+def test_years_and_german_in_other_words(p, words, verdict):
+    assert one(p, f"Acorn Example | Backend Engineer | Berlin | Full-time\n{words}\n{made.LONG}")["v"] == verdict
+
+
+def test_remote_only_in_another_country(p):
+    say = lambda place, more="": one(p, f"Acorn Example | Backend Engineer | {place} | Full-time{more}\n{made.LONG}")
+    us, offered, town = say("REMOTE (US)"), say("REMOTE (US)", " | VISA"), say("New York")
+    assert us["v"] == "long shot" and us["why"][0] == "remote, but only for people who live in the US" and offered["v"] == "good fit" and town["v"] == "good fit" and town["abroad"]
+    assert say("REMOTE (US or anywhere)")["v"] == say("REMOTE (India)")["v"] == "good fit"
+    office, refused = say("Los Angeles (hybrid) or US remote"), one(p, f"Acorn Example | Backend Engineer | NYC or REMOTE | Full-time | US citizens only\n{made.LONG}")
+    assert office["abroad"] and office["v"] == "good fit" and refused["v"] == "long shot" and "no visa" in refused["why"][0]
+    for where in ("Athens, Greece / REMOTE", "NYC OR REMOTE", "London; Remote"):
+        assert "RE" in lands.lands(where)[0] and lands.lands(where)[1] == lands.UNKNOWN, where
+    for where in ("US; Canada; Remote", "REMOTE (UK)", "Remote; United States", "REMOTE US"):
+        assert "RE" not in lands.lands(where)[0], where
+    assert "RE" in lands.lands("North America; EMEA")[0] and "RE" not in lands.lands("North America; Canada")[0]
+
+
+def test_titles_are_cleaned(p):
+    no = lambda t: core.title_out(p, t, "")
+    assert extract.focus("CFO, Finance, Accountant, Data Engineer roles", no) == "Data Engineer roles" and extract.focus("Engineer, Cloud", no) == "Engineer, Cloud"
+    assert extract.focus("CFO, Finance, AI, Data roles", no, "CFO: money.\nData Engineer: collect data.\nBackend Engineer: build it.") == "Data Engineer, Backend Engineer"
+    assert fit.without("Tech Lead at Acorn, Pune", "Acorn Example") == "Tech Lead"
+    assert fit.poster("Cloud Engineer | Acorn Example", "Robin", "https://www.acornexample.com/jobs") == ("Cloud Engineer", "Acorn Example") and fit.poster("Cloud Engineer | Pune", "Acorn", "") == ("Cloud Engineer", "Acorn")
+    assert one(p, f"Acorn Example | Backend Engineer | [Location / Remote Policy] | Full-time\n{made.LONG}")["out"] == "template"
+
+
+def test_roles_with_the_same_text_are_one_card(p):
+    text = f"Acorn Example | Backend Engineer, Data Engineer | Berlin | Full-time\n{made.LONG}"
+    two = [{**c, "match": 50 + n} for n, c in enumerate(cards(p, text))]
+    got = fit.together(two)
+    assert len(two) == 2 and len(got) == 1 and (got[0]["t"], got[0]["also"]) == (two[1]["t"], [two[0]["t"]])
+    assert len(fit.together([{**c, "s": "add"} for c in two])) == 2                       # a post added by hand keeps all
+
+
+def test_wanted_titles_are_jobs(p):
+    wanted = yaml.safe_load((HERE.parent / "config.yaml").read_text())["wanted_titles"]
+    assert len(wanted) > 5 and not [t for t in wanted if core.title_out(p, t, "")]
 
 
 def test_titles_to_search_for(p):
