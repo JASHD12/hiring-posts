@@ -1,0 +1,61 @@
+name: scan
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:                   # by hand, or from the tab "Add" of the website
+    inputs:
+      mode:
+        description: normal, setup (once, memory for the password), paste (used by the website)
+        type: choice
+        options: [normal, setup, paste]
+        default: normal
+      post:
+        description: leave empty. The website puts an encrypted post here
+        type: string
+        default: ""
+permissions:
+  contents: write                      # branch state
+  issues: write                        # neutral alarms
+  actions: write                       # keeps the timer alive
+concurrency:
+  group: scan
+  queue: max                           # a pasted post waits for the hourly search and never replaces it
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest             # free in public repositories
+    timeout-minutes: 20
+    env:                               # everybody can read the log of this job: the program prints no private data
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MODE: ${{ inputs.mode || 'normal' }}
+      PYTHONPATH: .lib
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: .lib
+          key: lib-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+      - name: Install
+        run: test -d .lib/nacl || python3 -m pip install -q --target .lib -r requirements.txt
+      - name: Search
+        id: search
+        continue-on-error: true
+        timeout-minutes: 15            # less than the job's limit, so a search that hangs is reported too
+        env:
+          RADAR_KEY: ${{ secrets.RADAR_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          POST: ${{ inputs.post }}     # encrypted in the browser. Only through env, never inside a "run:" line
+        run: python3 -m posts scan
+      - name: Report a crash once
+        if: ${{ (failure() || steps.search.outcome == 'failure') && env.MODE == 'normal' }}
+        run: |
+          gh label create health --color d73a4a --force >/dev/null || true
+          title="Search is failing"
+          open=$(gh issue list --label health --state open --limit 50 --json title --jq '.[].title' | grep -cxF "$title" || true)
+          if [ "$open" = 0 ]; then
+            gh issue create --label health --title "$title" --body "First failed run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID . The next good run closes this. @$GITHUB_REPOSITORY_OWNER"
+          fi
+      - name: Show failure of a manual start
+        if: ${{ steps.search.outcome == 'failure' && github.event_name == 'workflow_dispatch' }}
+        run: exit 1

@@ -1,0 +1,6 @@
+profile_from: job-radar                 # the repository of the same owner whose branch state holds profile.enc
+minutes: {hn: 60, hj: 360, py: 360}     # how often each source is read
+seconds: 420                            # after this time a run saves what it has, the rest comes in the next one
+keep_days: 30
+least_score: 30                         # raw skill score below which a job without the verdict "good fit" is not shown
+ai: {model: claude-haiku-5-5, parallel: 5, calls_per_day: 300}

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#1c2450">
+<title>Hiring Posts</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="site.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wide">
+    <h1>Hiring Posts</h1>
+    <nav id="tabs" aria-label="Pages" hidden>
+      <button type="button" data-tab="jobs">Jobs</button>
+      <button type="button" data-tab="find">Find</button>
+      <button type="button" data-tab="add">Add</button>
+    </nav>
+    <button id="lock" type="button" hidden>Lock</button>
+  </div>
+</header>
+
+<main id="gate" class="wide">
+  <form id="unlock">
+    <label for="password">Password</label>
+    <input type="text" name="username" value="hiring-posts" autocomplete="username" hidden>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <p class="hint">The same password as for Job Radar.</p>
+    <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
+    <button class="main" type="submit">Open</button>
+    <p id="problem" role="alert"></p>
+  </form>
+</main>
+
+<main id="app" class="wide" hidden>
+  <p id="status" role="status"></p>
+
+  <section id="jobs-tab" aria-label="Jobs">
+    <p id="silent" class="notice" hidden>Claude has not answered for more than three hours. Is there credit left in the Claude Console? The rules go on alone.</p>
+    <p id="only" class="notice" hidden></p>
+    <input id="search" type="search" placeholder="Search title, company, place, skill" aria-label="Search">
+    <div class="chips" id="mark" role="group" aria-label="My list"></div>
+    <button id="filter" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
+    <div id="filters">
+      <div class="chips" id="where" role="group" aria-label="Place"></div>
+      <div class="chips" id="flags" role="group" aria-label="More filters"></div>
+      <div class="chips" id="sort" role="group" aria-label="Order"></div>
+    </div>
+    <p id="count" aria-live="polite"></p>
+    <ol id="jobs"></ol>
+    <button id="more" type="button" hidden>Show more</button>
+    <details><summary>What the number means</summary><p>0 to 100: how close the job is to the jobs you apply to. The title counts most, then the skills in the text, then how well your kit proves them. A small gap costs 15 points, an unsure job 30, a long shot 50. A job outside Germany and India that says nothing about a visa loses 10.</p></details>
+    <details id="dropped" hidden><summary>Jobs dropped by their title</summary><p>Up to ten examples of today. If one is right for you, the title rules of Job Radar need a change.</p><ul></ul></details>
+    <details id="sources" hidden><summary>Sources with problems</summary><ul></ul></details>
+  </section>
+
+  <section id="find-tab" aria-label="Find" hidden>
+    <p class="lead">Each button opens the newest posts in your own LinkedIn or in Google. Copy the text of a good post, or the link of its form, and put it under <b>Add</b>.</p>
+    <div class="chips" id="find-where" role="group" aria-label="Place"></div>
+    <label id="country-box" hidden>Country or city <input id="country" type="text" autocomplete="off" maxlength="40" placeholder="Netherlands"></label>
+    <div class="row">
+      <div class="chips" id="find-age" role="group" aria-label="Age"></div>
+      <div class="chips" id="find-form" role="group" aria-label="Kind of post"></div>
+    </div>
+    <ul id="searches"></ul>
+  </section>
+
+  <section id="add-tab" aria-label="Add" hidden>
+    <form id="send">
+      <label for="text">Text of a post, or the link of a Google Form or a job ad</label>
+      <textarea id="text" rows="9" maxlength="40000" required></textarea>
+      <button class="main" type="submit">Check this post</button>
+      <p id="progress" role="status"></p>
+    </form>
+    <h2 id="added-title" hidden>Last checked</h2>
+    <ol id="added"></ol>
+    <details id="token-box">
+      <summary>Access to GitHub</summary>
+      <p>The site starts the check on GitHub, and GitHub asks for a token. You need it once.</p>
+      <ol>
+        <li><a id="token-link" target="_blank" rel="noopener noreferrer">Open the form for a new token</a>. Name, time and permission are filled in.</li>
+        <li>Under "Repository access" choose "Only select repositories" and pick this repository.</li>
+        <li>Press "Generate token", copy it and save it here.</li>
+      </ol>
+      <form id="token-form">
+        <label for="token">Token</label>
+        <input id="token" type="password" autocomplete="off" required>
+        <div class="chips"><button type="submit">Save token</button><button id="token-remove" type="button" hidden>Remove token</button></div>
+        <p id="token-state" role="status"></p>
+      </form>
+      <p class="hint">It is stored only in this browser, locked with your password. It can start, stop and delete searches of this repository. It cannot change files or read secrets.</p>
+    </details>
+  </section>
+</main>
+
+<dialog id="ad" aria-labelledby="ad-title">
+  <h2 id="ad-title"></h2>
+  <pre id="ad-text" tabindex="0"></pre>
+  <div class="actions"><button id="ad-save" class="main" type="button">Download</button><button id="ad-close" type="button">Close</button></div>
+</dialog>
+<noscript>This page needs JavaScript to open the encrypted list.</noscript>
+</body>
+</html>
