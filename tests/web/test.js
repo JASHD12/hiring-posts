@@ -54,7 +54,7 @@ const number = async p => parseInt(await p.innerText("#count")), views = async p
 const go = (p, tab) => p.click(`#tabs [data-tab="${tab}"]`);
 
 async function jobs(b) {
-  const {c, p, other, errors} = await world(b, {viewport: {width: 1200, height: 900}}), all = p.locator("#jobs > .job"), first = all.first(), one = name => all.filter({has: p.locator("h3", {hasText: name})}).first();
+  const {c, p, other, errors} = await world(b, {viewport: {width: 1200, height: 900}, deviceScaleFactor: 2}), all = p.locator("#jobs > .job"), first = all.first(), one = name => all.filter({has: p.locator("h3", {hasText: name})}).first();
   ok("locked page shows no job", !(await p.innerText("body")).includes("Engineer") && await p.isHidden("#tabs")); await p.screenshot({path: shots + "/gate.png"});
   await enter(p, PW + "x"); await p.waitForSelector("text=does not open the list"); ok("wrong password", await p.isHidden("#app"));
   await enter(p, PW, true); await p.waitForSelector("#jobs .job");
@@ -92,7 +92,7 @@ async function jobs(b) {
 }
 
 async function find(b) {
-  const {c, p, other, errors} = await world(b, {viewport: {width: 1100, height: 900}}); await c.route(/linkedin|google\.com/, r => r.fulfill({body: "ok"})); await enter(p); await p.waitForSelector("#jobs .job"); await go(p, "find");
+  const {c, p, other, errors} = await world(b, {viewport: {width: 1100, height: 900}, deviceScaleFactor: 2}); await c.route(/linkedin|google\.com/, r => r.fulfill({body: "ok"})); await enter(p); await p.waitForSelector("#jobs .job"); await go(p, "find");
   const link = (role, name) => p.locator("#searches li", {has: p.locator("h3", {hasText: role})}).locator("a", {hasText: name}), href = async a => new URL(await a.getAttribute("href"));
   const u = await href(link(/^Data engineer/, "LinkedIn")); ok("LinkedIn search", u.origin + u.pathname === "https://www.linkedin.com/search/results/content/" && u.searchParams.get("keywords") === 'hiring "data engineer" India form' && u.searchParams.get("datePosted") === '"past-24h"' && u.searchParams.get("sortBy") === '"date_posted"');
   await p.click("#find-where >> text=Another country"); await p.fill("#country", "Netherlands & Belgium"); await p.click("#find-age >> text=Last week"); await p.click("#find-form >> text=All posts");
@@ -106,7 +106,7 @@ async function add(b) {
   let state = 0, sent = null, refuse = false;
   const api = {"/actions/workflows/scan.yml/dispatches": q => { if (refuse) return 401; sent = JSON.parse(q.postData()); return {workflow_run_id: 7, run_url: "", html_url: ""}; }, "/actions/runs/7": () => ({status: state++ ? "completed" : "in_progress", conclusion: "success"}),
     "/contents/list.page?ref=state": () => { const v = JSON.parse(open(file("after.page"))); v.added[0].id = JSON.parse(open(Buffer.from(sent.inputs.post, "base64"))).id; return seal(JSON.stringify(v)); }};
-  const {c, p, other, errors, github} = await world(b, {viewport: {width: 1100, height: 900}, api}); await enter(p, PW, true); await p.waitForSelector("#jobs .job"); await go(p, "add");
+  const {c, p, other, errors, github} = await world(b, {viewport: {width: 1100, height: 900}, deviceScaleFactor: 2, api}); await enter(p, PW, true); await p.waitForSelector("#jobs .job"); await go(p, "add");
   ok("last results, html stays text", (await p.innerText("#added")).includes("A link <b>without</b> text") && (await p.innerText("#added")).includes("LinkedIn does not allow programs"));
   const text = "We are hiring in Bengaluru 🚀 ü\nApply: https://forms.gle/madeupShort1"; await p.fill("#text", text); await p.click("text=Check this post"); await p.waitForSelector("text=Please save a token first");
   ok("no token: the help opens and the text stays", await p.isVisible("#token") && await p.inputValue("#text") === text && github.length === 0);

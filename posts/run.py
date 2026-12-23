@@ -207,7 +207,7 @@ class Run:
                 wanted[k] = c
         if self.client:
             ready = [k for k in wanted if not self.later((self.status.get("ai_no") or {}).get(k, {}))]
-            none = {k: v for k, v in (self.status.get("ai_no") or {}).items() if k in wanted}
+            none = {k: v for k, v in (self.status.get("ai_no") or {}).items() if k in wanted or only is not None}
             for k, a in self.many(ready, lambda k: ai.ask(self.client, self.cfg["ai"]["model"], self.p, wanted[k]["t"], wanted[k]["text"]), stop):
                 if a:
                     new[k] = {"a": a}

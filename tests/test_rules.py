@@ -201,6 +201,37 @@ def test_question_for_claude():
     assert text.count("</post>") == 1 and "<b>" not in text and "temperature" not in seen and seen["model"] == "m"
 
 
+def test_the_real_library_sends_and_reads(monkeypatch):
+    """What the official client really sends, and that its answer is understood. The server is a thread of this test."""
+    import anthropic, http.server, threading
+    sent, code = [], [200]
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+
+    class Server(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            sent.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            value = {"hiring": True, "jobs": [made.job("Backend Engineer", places=["Pune"], company="", quote="")]}
+            raw = json.dumps({"id": "msg_1", "type": "message", "role": "assistant", "model": "m", "content": [{"type": "text", "text": json.dumps(value)}], "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}).encode()
+            self.send_response(code[0])
+            for k, v in (("Content-Type", "application/json"), ("Content-Length", str(len(raw)))):
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *_):
+            pass
+    server = http.server.HTTPServer(("127.0.0.1", 0), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = anthropic.Anthropic(api_key="made-up", max_retries=0, base_url=f"http://127.0.0.1:{server.server_port}")
+    got = extract.ask(client, "claude-haiku-5-5", "We hire a Backend Engineer in Pune")
+    assert [(j["t"], j["w"]) for j in got["jobs"]] == [("Backend Engineer", "Pune")]
+    body, = sent
+    assert set(body) == {"model", "max_tokens", "system", "messages", "output_config"} and body["output_config"]["effort"] == "low" and body["output_config"]["format"]["type"] == "json_schema"
+    code[0] = 529
+    assert extract.ask(client, "claude-haiku-5-5", "x") is None
+    server.shutdown()
+
+
 # ---- scam check: one test per warning ----
 FAKE = ["https://forms.google.com.apply-now.example/x", "https://docs-google.example/forms", "https://g00gle-forms.example/x", "https://forms-gle.example/x"]
 
